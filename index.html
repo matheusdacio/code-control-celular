@@ -23,9 +23,9 @@ nav button{flex:1;background:none;border-radius:0;color:var(--muted);min-height:
 h1{font-size:32px;line-height:1.1;margin:4px 0 14px;overflow-wrap:anywhere}h2{font-size:17px;margin:0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
 .sounds{display:grid;gap:10px;margin-bottom:14px}
-.sound{min-height:84px;font-size:21px;font-weight:650;background:var(--card);border:1px solid var(--line);color:var(--muted);overflow-wrap:anywhere}
+.sound{min-height:66px;font-size:21px;font-weight:650;background:var(--card);border:1px solid var(--line);color:var(--muted);overflow-wrap:anywhere}
 .sound small{display:block;font-size:13px;font-weight:400;margin-top:2px}.sound.on{background:linear-gradient(#dcb96a,#b9923f);color:#17130a;border-color:transparent}
-.big{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-bottom:12px}.big button{min-height:68px;font-size:18px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.big{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-bottom:12px}.big button{min-height:60px;font-size:18px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .item{display:flex;width:100%;gap:12px;align-items:center;text-align:left;background:none;border-radius:8px;padding:10px}.item.on{background:#8a7238}.item span:first-child{color:var(--muted);width:24px;font-size:14px}.item.on span:first-child{color:inherit}
 input[type=text],input[type=search],select{width:100%;background:#151514;border:1px solid #5d5a52;border-radius:9px;padding:10px 12px;min-height:44px;font-size:16px}
 .knob{display:grid;grid-template-columns:96px 1fr 72px;align-items:center;gap:10px;min-height:46px}.knob output{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}.knob label{font-size:14px;color:var(--muted)}
@@ -39,6 +39,10 @@ textarea{width:100%;height:220px;background:#0c0c0c;color:var(--muted);border:1p
 
 .strip{margin:-4px 0 12px}.strip i{width:9px;height:9px;border-radius:50%;background:var(--red);flex:none}.strip i.on{background:#6fbf73}.strip button{padding:6px 10px;min-height:36px}
 #sheet{position:fixed;inset:0;background:#000a;display:flex;align-items:flex-end;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}#sheet .card{width:100%;max-height:70vh;overflow-y:auto;margin:0}#sheet .card>button{width:100%;margin-top:10px}
+.all{position:sticky;bottom:-12px;margin-top:22px;padding:12px 14px;border:1px solid #2f4f63;border-radius:12px;background:#16222a}.all h2{color:#8cc4e6}.all .big{margin:8px 0 0}
+.hold{position:relative;overflow:hidden;min-width:0;-webkit-touch-callout:none;touch-action:pan-y}.hold small{display:block;font-size:12px;opacity:.75}.hold .cut{display:block}.all .hold{background:#24485c}
+.hold:before{content:"";position:absolute;inset:0;background:#8cc4e6;opacity:.45;transform:scaleX(0);transform-origin:left}.hold.holding:before{transform:none;transition:transform .5s linear}
+.mode{display:block;width:100%;margin-bottom:12px;background:#8cc4e6;color:#0c1a22;text-align:left}.mode small{display:block;font-size:13px}
 </style></head><body>
 <header><b>CODE <span>Control</span></b><button id="link"></button></header>
 <main id="main"></main><nav id="nav"></nav><div id="toast" role="status" hidden></div>
@@ -650,7 +654,8 @@ async function stayAwake() { try { if (!lock || lock.released) lock = await navi
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && amp.state === "on") stayAwake(); });
 
 const on = () => amp.state === "on";
-const busy = () => ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName);
+const typing = () => ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName);
+const busy = () => !!holding || typing();
 const title = n => `${String(n + 1).padStart(2, "0")} ${names[n] || ""}`.trim();
 
 async function playData(data) {
@@ -669,23 +674,51 @@ function playPart(i) {
 function nextPart(step) { const n = songs[song]?.parts.length; if (n) playPart(played ? (part + step + n) % n : part); }
 function goTo(i) { if (i < 0 || i >= songs.length) return; song = i; part = 0; played = false; if (!following) save("song", song); if (on() && !editing && songs[i].parts.length) playPart(0); else render(); }
 
+// ------------------------------------------------------------------ segurar
+
+const HOLD = 500;
+let holding = null;
+function letGo() { if (!holding) return; clearTimeout(holding.timer); holding.button.classList.remove("holding"); holding = null; }
+/** Botão que muda a banda inteira: um toque sem querer não faz nada, tem que segurar. */
+function holdButton(attrs, go, ...kids) {
+  const b = h("button", { ...attrs, class: "hold " + (attrs.class || ""),
+    onpointerdown: e => { if (e.button || b.disabled) return; letGo(); b.classList.add("holding"); holding = { button: b, timer: setTimeout(() => { letGo(); go(); }, HOLD) }; },
+    onpointerup: () => { if (holding?.button === b) { letGo(); toast("Segure o dedo no botão para mudar a banda toda.", true); } },
+    onpointercancel: letGo, onpointerleave: letGo, oncontextmenu: e => e.preventDefault(),
+    onclick: e => { if (!e.detail) go(); } }, ...kids); // detail 0: teclado ou leitor de tela, onde não há toque sem querer
+  return b;
+}
+
 // ------------------------------------------------------------------ pedal
 
-let pedalAt = 0, pedalLast = "";
+// Os dois botões juntos mudam o que o pedal faz: os sons da música, ou as músicas. Juntos de novo, volta.
+const TOGETHER = 250, pressed = {};
+let pedalSongs = false, first = null, chordAt = -1e9;
 function pedal(key) {
   const step = PEDAL[key], now = performance.now();
   if (!step || editing || $("sheet")) return;
-  if (key === pedalLast && now - pedalAt < 120) return; // a mesma pisada chega pela página e pelo app, e o botão pode repicar
-  pedalLast = key; pedalAt = now;
-  if (!pedal.seen) { pedal.seen = true; log("pedal: " + (key === " " ? "Espaço" : key)); }
-  nextPart(step);
+  if (now - (pressed[key] ?? -1e9) < 120 || now - chordAt < 400) return; // a mesma pisada chega pela página e pelo app, e o botão pode repicar
+  pressed[key] = now;
+  log("pedal: " + (key === " " ? "Espaço" : key));
+  if (first && first.step === -step && now - first.at < TOGETHER) {
+    const f = first;
+    first = null; chordAt = now; clearTimeout(f.timer);
+    if (!pedalSongs && f.played && f.song === song) playPart(f.part); // o primeiro botão já tinha trocado o som: desfaz
+    setPedal(!pedalSongs);
+    return;
+  }
+  first = { step, at: now, part, played, song };
+  // O som troca na hora. A música espera um instante, para dois botões juntos nunca passarem a banda sem querer.
+  if (!pedalSongs) nextPart(step);
+  else { const to = song + step; first.timer = setTimeout(() => { if (pedalSongs && !editing) pass(to); }, TOGETHER); }
 }
+function setPedal(yes) { pedalSongs = yes; log("pedal passa " + (yes ? "músicas" : "sons")); render(); }
 document.addEventListener("keydown", e => {
-  if (!PEDAL[e.key] || busy() || editing || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!PEDAL[e.key] || typing() || editing || e.metaKey || e.ctrlKey || e.altKey) return;
   e.preventDefault(); // senão a tecla rola a tela ou aperta o botão que estiver em foco
   if (!e.repeat) pedal(e.key);
 });
-nativeEvents.addEventListener("key", e => { if (!busy()) pedal(e.m.key); });
+nativeEvents.addEventListener("key", e => { if (!typing()) pedal(e.m.key); });
 
 // ------------------------------------------------------------------ banda
 
@@ -745,7 +778,7 @@ function bandStrip() {
   return [h("div", { class: "row strip" }, h("i", { class: band.linked ? "on" : "" }), h("span", { class: "muted grow", id: "band" }, bandText()),
       (!band.linked || band.access === "novo") && h("button", { class: "plain", onclick: () => { page = "more"; save("page", page); render(); } }, "Abrir")),
     away && h("div", { class: "card" }, h("p", { style: "margin-top:0" }, `A banda está em “${songs[bandSong]?.name}”.`),
-      h("div", { class: "two" }, h("button", { onclick: () => goTo(bandSong) }, "Ir para ela"), passes() && h("button", { onclick: () => pass(song) }, "Trazer a banda")))];
+      h("div", { class: "two" }, h("button", { onclick: () => goTo(bandSong) }, "Ir para ela"), passes() && holdButton({}, () => pass(song), "Trazer a banda", h("small", {}, "segure"))))];
 }
 function bandCard() {
   const reach = native || demo || location.protocol !== "https:";
@@ -769,16 +802,22 @@ function showPage() {
   const s = songs[song];
   if (!s && following) return [bandStrip()].flat();
   if (!s) return [h("div", { class: "center" }, h("h2", {}, "Nenhuma música ainda"), h("button", { class: "gold", onclick: () => { editing = true; render(); } }, "Montar o show"))];
-  const n = s.parts.length, all = passes() ? " pra todos" : "";
+  const n = s.parts.length, before = songs[song - 1], after = songs[song + 1];
   return [
     following && bandStrip(),
+    pedalSongs && h("button", { class: "mode", onclick: () => setPedal(false) }, h("b", {}, passes() ? "Pedal: músicas da banda" : "Pedal: músicas"), h("small", {}, "Dois botões juntos, ou um toque aqui: volta aos sons")),
     h("div", { class: "row" }, h("span", { class: "muted grow" }, `Música ${song + 1} de ${songs.length}`), h("button", { class: "plain", onclick: () => { editing = true; render(); } }, "Editar")),
     h("h1", {}, s.name || "Sem nome"),
     n ? h("div", { class: "sounds" }, s.parts.map((p, i) => h("button", { class: "sound" + (played && i === part ? " on" : ""), onclick: () => playPart(i) }, p.name || `Som ${i + 1}`, h("small", {}, p.data ? "♪ " + p.sound : title(p.slot)))))
       : h("p", { class: "muted" }, "Essa música ainda não tem sons. Toque em Editar."),
-    n > 1 && h("div", { class: "big" }, h("button", { onclick: () => nextPart(-1) }, "‹ Som"), h("button", { class: "gold", onclick: () => nextPart(1) }, "Próximo som ›")),
-    h("div", { class: "two" }, h("button", { disabled: song === 0, onclick: () => pass(song - 1) }, all ? "Anterior" + all : "‹ Música"), h("button", { disabled: song >= songs.length - 1, onclick: () => pass(song + 1) }, all ? "Próxima" + all : "Música ›")),
-    songs[song + 1] && h("p", { class: "muted" }, "A seguir: " + songs[song + 1].name),
+    n > 1 && !pedalSongs && h("div", { class: "big" }, h("button", { onclick: () => nextPart(-1) }, "‹ Som"), h("button", { class: "gold", onclick: () => nextPart(1) }, "Próximo som ›")),
+    passes() ? h("section", { class: "all", "aria-label": "Banda toda" },
+      h("div", { class: "row" }, h("h2", { class: "grow" }, "Banda toda"), h("span", { class: "muted" }, "segure para passar")),
+      h("div", { class: "big" },
+        holdButton({ disabled: !before, "aria-label": "Anterior pra todos" }, () => pass(song - 1), h("small", {}, "‹ Anterior"), h("span", { class: "cut" }, before?.name || "—")),
+        holdButton({ disabled: !after, "aria-label": "Próxima pra todos" }, () => pass(song + 1), h("small", {}, "Próxima música ›"), h("span", { class: "cut" }, after?.name || "Fim do show"))))
+    : [h("div", { class: "two" }, h("button", { disabled: !before, onclick: () => pass(song - 1) }, "‹ Música"), h("button", { disabled: !after, onclick: () => pass(song + 1) }, "Música ›")),
+      after && h("p", { class: "muted" }, "A seguir: " + after.name)],
   ];
 }
 
@@ -883,6 +922,7 @@ const PAGES = { show: ["Show", showPage], presets: ["Presets", presetsPage], sou
 if (!PAGES[page]) page = "show";
 let shown;
 function render() {
+  letGo();
   const main = $("main"), top = main.scrollTop, key = page + editing;
   main.replaceChildren(...PAGES[page][1]().flat(9).filter(Boolean));
   main.scrollTop = shown === key ? top : 0;
