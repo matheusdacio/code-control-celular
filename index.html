@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>CODE Control</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#121212"><meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%231a1a18%22/%3E%3Cpath%20d%3D%22M45%2019a18%2018%200%201%200%203%2022%22%20fill%3D%22none%22%20stroke%3D%22%23d4af5a%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22/%3E%3Cpath%20d%3D%22M32%2033%2044%2021%22%20stroke%3D%22%23efe9dc%22%20stroke-width%3D%226%22%20stroke-linecap%3D%22round%22/%3E%3C/svg%3E"><style>
+:root{--back:#121212;--card:#1f1f1d;--line:#33312d;--text:#efe9dc;--muted:#a29b8d;--gold:#d4af5a;--red:#c9583f;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--back);color:var(--text);font:16px/1.35 -apple-system,system-ui,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;user-select:none;-webkit-user-select:none}
+button,input,select{font:inherit;color:inherit}
+button{border:0;border-radius:10px;background:#3a3936;padding:11px 14px;min-height:44px;touch-action:manipulation}
+button:active{filter:brightness(1.25)}button:disabled{opacity:.4}
+button.gold{background:linear-gradient(#dcb96a,#b9923f);color:#17130a;font-weight:650}
+button.plain{background:none;color:var(--gold)}button.red{color:#ff8b70}
+header{display:flex;align-items:center;gap:10px;padding:max(10px,env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid var(--line)}
+header b{font-size:17px}header b span{color:var(--gold);font-weight:400}
+#link{margin-left:auto;font-size:14px;min-height:36px;padding:6px 12px;display:flex;align-items:center;gap:8px;max-width:60%}
+#link i{width:9px;height:9px;border-radius:50%;background:var(--red);flex:none}#link.on i{background:#6fbf73}#link.connecting i{background:var(--gold);animation:p 1s infinite}
+@keyframes p{50%{opacity:.25}}
+main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 16px 24px}
+nav{display:flex;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border-radius:0;color:var(--muted);min-height:54px;border-top:2px solid transparent}nav button.on{color:var(--gold);border-color:var(--gold)}
+.muted{color:var(--muted);font-size:14px}.row{display:flex;gap:10px;align-items:center}.grow{flex:1;min-width:0}.cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+h1{font-size:32px;line-height:1.1;margin:4px 0 14px;overflow-wrap:anywhere}h2{font-size:17px;margin:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.sounds{display:grid;gap:10px;margin-bottom:14px}
+.sound{min-height:84px;font-size:21px;font-weight:650;background:var(--card);border:1px solid var(--line);color:var(--muted);overflow-wrap:anywhere}
+.sound small{display:block;font-size:13px;font-weight:400;margin-top:2px}.sound.on{background:linear-gradient(#dcb96a,#b9923f);color:#17130a;border-color:transparent}
+.big{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-bottom:12px}.big button{min-height:68px;font-size:18px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.item{display:flex;width:100%;gap:12px;align-items:center;text-align:left;background:none;border-radius:8px;padding:10px}.item.on{background:#8a7238}.item span:first-child{color:var(--muted);width:24px;font-size:14px}.item.on span:first-child{color:inherit}
+input[type=text],input[type=search],select{width:100%;background:#151514;border:1px solid #5d5a52;border-radius:9px;padding:10px 12px;min-height:44px;font-size:16px}
+.knob{display:grid;grid-template-columns:96px 1fr 72px;align-items:center;gap:10px;min-height:46px}.knob output{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}.knob label{font-size:14px;color:var(--muted)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:36px;background:none;margin:0;touch-action:pan-y}
+input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(90deg,var(--gold) var(--v,50%),#45433e var(--v,50%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-10.5px;border-radius:50%;background:var(--gold);border:3px solid #17130a}
+.switch{width:52px;min-height:30px;height:30px;border-radius:15px;padding:0;position:relative;background:#45433e;flex:none}.switch:after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .12s}.switch.on{background:var(--gold)}.switch.on:after{left:25px}
+.off{opacity:.45}.center{text-align:center;padding:36px 8px}.center button{margin:16px auto 0;display:block;min-width:230px}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(70px + env(safe-area-inset-bottom));background:#4a2b22;border:1px solid var(--red);border-radius:10px;padding:12px 14px;font-size:14px}#toast.good{background:#2b2a22;border-color:var(--gold)}#toast[hidden]{display:none}
+textarea{width:100%;height:220px;background:#0c0c0c;color:var(--muted);border:1px solid var(--line);border-radius:8px;font:12px/1.4 ui-monospace,monospace;user-select:text;-webkit-user-select:text}
+</style></head><body>
+<header><b>CODE <span>Control</span></b><button id="link"></button></header>
+<main id="main"></main><nav id="nav"></nav><div id="toast" role="status" hidden></div>
+<script>
+"use strict";
+// Conversa com o Marshall CODE por Bluetooth. Só lê presets e mexe nos controles ao vivo: nada é gravado no amp.
+const SVC = "14839ac4-7d7e-415c-9a42-167340cf2339", CHR_WRITE = "ba04c4b2-892b-43be-b69c-5d13f2195392", CHR_NOTIFY = "0734594a-a8e7-4b1a-a6b1-cd5243059a57";
+
+const choice = (name, ...choices) => ({ name, max: choices.length - 1, off: 0, unit: "", choices });
+const knob = (name, max = 100, off = 0, unit = "") => ({ name, max, off, unit });
+const LEVEL = knob("Level"), TIME = knob("Time", 4000, 0, " ms"), FB = knob("Feedback"), SPEED = knob("Speed"), DEPTH = knob("Depth"), REGEN = knob("Regeneration");
+const REVERB = [knob("Decay"), knob("Pre-delay"), knob("Tone"), LEVEL];
+const BLOCKS = {
+  pedal: { title: "Pré-efeito", key: "pedal", on: [75, 24], type: [76, 25], types: ["Compressor", "Distortion", "Auto Wah", "Pitch Shifter"], cc: [77, 78, 79, 80], at: [26, 27, 28, 29],
+    params: [[knob("Tone"), knob("Ratio"), knob("Compression"), LEVEL], [choice("Mode", "GUV", "ODR", "DIS"), knob("Drive"), knob("Tone"), LEVEL],
+      [choice("Mode", "ENV", "LFO"), knob("Frequency"), knob("Sensitivity"), knob("Resonance")], [knob("Semitone", 24, -12, " st"), knob("Fine", 100, -50, " c"), REGEN, knob("Mix")]] },
+  mod: { title: "Modulação", key: "modulacao", on: [85, 33], type: [86, 34], types: ["Chorus", "Flanger", "Phaser", "Tremolo"], cc: [87, 89, 90, 102], at: [35, 36, 37, 38],
+    params: [[SPEED, DEPTH, choice("Mode", "CLS", "VIB"), knob("Tone")], [SPEED, DEPTH, choice("Mode", "JET", "MET"), REGEN],
+      [SPEED, DEPTH, choice("Mode", "CLS", "VBE"), REGEN], [SPEED, DEPTH, choice("Mode", "VLV", "SQR"), knob("Skew", 100, -50)]] },
+  delay: { title: "Delay", key: "delay", on: [103, 39], type: [104, 40], types: ["Studio", "Vintage", "Multi", "Reverse"], cc: [null, 105, 106, 107], at: [41, 43, 44, 45],
+    params: [[TIME, FB, knob("Frequency"), LEVEL], [TIME, FB, knob("Age"), LEVEL], [TIME, FB, choice("Tap Pattern", "1", "2", "3", "4"), LEVEL], [TIME, FB, knob("Frequency"), knob("Mix")]] },
+  reverb: { title: "Reverb", key: "reverb", on: [108, 46], type: [109, 47], types: ["Room", "Hall", "Spring", "Stadium"], cc: [110, 111, 112, 113], at: [48, 49, 50, 51], params: [REVERB, REVERB, REVERB, REVERB] },
+  amp: { title: "Amp", key: "amp", on: [81, 30], type: [82, 31], params: null,
+    types: ["JTM45", "CL DSL", "CL American", "CL JVM", "Acoustic", "Bluesbreaker", "Plexi", "CR American", "JCM800", "50's British", "OD JVM", "OD DSL", "OD American", "OD Silver Jubilee", "Natural"] },
+  power: { title: "Power amp", key: "power", on: [114, 52], type: [115, 53], params: null, types: ["Classic Marshall", "Vintage Marshall", "British Class A", "American Class A/B"] },
+  cab: { title: "Gabinete", key: "gabinete", on: [116, 54], type: [117, 55], params: null, types: ["1960", "1960V", "1960X", "1960AHW", "1936", "1936V", "1912", "1974CX"] },
+};
+const EFFECTS = ["pedal", "mod", "delay", "reverb"], SPEAKERS = ["amp", "power", "cab"];
+// [nome, CC, byte no preset, bloco que traz ajustes próprios quando muda]
+const KNOBS = [["Gain", 70, 19, "amp"], ["Bass", 71, 20, "amp"], ["Middle", 72, 21, "amp"], ["Treble", 73, 22, "amp"], ["Volume", 74, 23, null],
+  ["Presence", 118, 56, "power"], ["Resonance", 119, 57, "power"], ["Gate", 83, 32, "amp"]];
+const VOLUME = 74, TIME_MSB = 31, TIME_LSB = 63;
+
+// CC -> [byte, maior valor, nome]
+const CC = new Map(KNOBS.map(([n, cc, at]) => [cc, [at, 100, n]]));
+CC.set(TIME_MSB, [41, 31, "Delay Time"]).set(TIME_LSB, [42, 127, "Delay Time"]);
+for (const b of Object.values(BLOCKS)) {
+  CC.set(b.on[0], [b.on[1], 1, b.title]).set(b.type[0], [b.type[1], b.types.length - 1, b.title + " tipo"]);
+  (b.cc || []).forEach((cc, i) => { if (cc) CC.set(cc, [b.at[i], 100, `${b.title} P${i + 1}`]); });
+}
+
+const nameOf = d => String.fromCharCode(...d.slice(0, 18)).replace(/\0.*$/s, "").replace(/[^ -~]/g, " ").trimEnd();
+const timeOf = d => (d[41] << 7) + d[42];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const hex = d => Array.from(d, x => x.toString(16).padStart(2, "0")).join("");
+const unhex = s => Uint8Array.from((s.replace(/\s/g, "").match(/../g) || []).map(x => parseInt(x, 16)));
+
+/** Os comandos de um som para outro, na ordem do CODE Control do PC: o volume nunca passa do maior dos dois. */
+function liveChanges(from, to) {
+  const list = [], newType = b => !from || from[BLOCKS[b].type[1]] !== to[BLOCKS[b].type[1]], switched = b => !from || !from[BLOCKS[b].on[1]] !== !to[BLOCKS[b].on[1]];
+  const put = (cc, at, always) => { if (always || !from || from[at] !== to[at]) list.push([cc, to[at]]); };
+  const mute = SPEAKERS.some(b => newType(b) || switched(b));
+  if (mute) list.push([VOLUME, 0]); else if (to[23] < from[23]) list.push([VOLUME, to[23]]);
+  for (const b of [...EFFECTS, ...SPEAKERS]) if (switched(b) && !to[BLOCKS[b].on[1]]) list.push([BLOCKS[b].on[0], 0]);
+  for (const b of SPEAKERS) if (newType(b)) list.push([BLOCKS[b].type[0], to[BLOCKS[b].type[1]]]);
+  for (const [, cc, at, by] of KNOBS) if (cc !== VOLUME) put(cc, at, newType(by));
+  for (const b of EFFECTS) {
+    const B = BLOCKS[b], type = newType(b);
+    if (type) list.push([B.type[0], to[B.type[1]]]);
+    if (b === "delay" && (type || timeOf(from) !== timeOf(to))) list.push([TIME_MSB, to[41]], [TIME_LSB, to[42]]);
+    B.cc.forEach((cc, i) => { if (cc) put(cc, B.at[i], type); });
+  }
+  for (const b of [...SPEAKERS, ...EFFECTS]) if (switched(b) && to[BLOCKS[b].on[1]]) list.push([BLOCKS[b].on[0], 1]);
+  if (mute || to[23] > from[23]) list.push([VOLUME, to[23]]);
+  return list;
+}
+
+/** Controles que ficaram diferentes: [cc, pedido, lido]. */
+const differences = (want, got) => [...CC].filter(([, [at]]) => want[at] !== got[at]).map(([cc, [at]]) => [cc, want[at], got[at]]);
+
+class Amp extends EventTarget {
+  constructor(log) {
+    super();
+    this.log = log; this.device = null; this.state = "off"; this.program = -1; this.live = null;
+    this.presets = new Array(100).fill(null); this.queue = Promise.resolve(); this.pending = new Map(); this.sent = []; this.knobs = new Map();
+    this.partial = null; this.edits = 0; this.gate = Promise.resolve(); this.samples = 0; this.turn = 0;
+  }
+  emit(name) { this.dispatchEvent(new Event(name)); }
+  setState(s) { if (this.state !== s) { this.state = s; this.emit("state"); } }
+
+  async pick(bluetooth, all) {
+    const device = await bluetooth.requestDevice(all ? { acceptAllDevices: true, optionalServices: [SVC] }
+      : { filters: [{ namePrefix: "CODE" }, { services: [SVC] }], optionalServices: [SVC] });
+    this.log(`escolhido: ${device.name || "sem nome"}`);
+    if (this.device && this.device !== device) this.leave();
+    if (this.device !== device) device.addEventListener("gattserverdisconnected", () => { if (this.device === device) this.lost(); });
+    this.device = device; this.wanted = true;
+    await this.open();
+  }
+
+  async open() {
+    this.setState("connecting");
+    const start = performance.now();
+    try {
+      const gatt = await this.device.gatt.connect();
+      const service = await gatt.getPrimaryService(SVC);
+      this.out = await service.getCharacteristic(CHR_WRITE);
+      const input = await service.getCharacteristic(CHR_NOTIFY);
+      this.log(`escrita: ${JSON.stringify(props(this.out))} aviso: ${JSON.stringify(props(input))}`);
+      if (this.input) this.input.removeEventListener("characteristicvaluechanged", this.onValue);
+      this.input = input; this.partial = null;
+      this.onValue = e => { const v = e.target.value; this.receive(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)); };
+      input.addEventListener("characteristicvaluechanged", this.onValue);
+      await input.startNotifications();
+      const current = await this.readLive(1500) || await this.readLive(2500);
+      if (!current) throw new Error("O amp conectou, mas não respondeu.");
+      this.log(`ligado em ${Math.round(performance.now() - start)} ms, preset ${this.program + 1}`);
+      this.setState("on");
+      this.emit("live");
+    } catch (e) {
+      this.log(`falhou ao ligar: ${e.name || ""} ${e.message || e}`);
+      this.out = null;
+      throw e;
+    }
+  }
+
+  lost() {
+    this.log("conexão caiu");
+    this.out = null; this.knobs.clear();
+    for (const p of this.pending.values()) p(null);
+    this.pending.clear();
+    if (this.wanted && this.state === "on") this.comeBack();
+  }
+
+  async comeBack() {
+    this.setState("connecting");
+    for (let i = 0; this.wanted; i++) {
+      await sleep([500, 1000, 2000, 4000][Math.min(i, 3)]);
+      if (!this.wanted) break;
+      try { await this.open(); return; } catch { this.setState("connecting"); }
+    }
+  }
+
+  leave() {
+    this.wanted = false; this.out = null;
+    try { this.device?.gatt.disconnect(); } catch { /* já caiu */ }
+    this.setState("off");
+  }
+
+  /** Única saída para o amp. Recusa tudo que não seja troca de preset, controle conhecido ou pedido de leitura. */
+  send(bytes) {
+    const ok = (bytes.length === 2 && bytes[0] === 0xC0 && bytes[1] < 100)
+      || (bytes.length === 3 && bytes[0] === 0xB0 && CC.has(bytes[1]) && bytes[2] <= CC.get(bytes[1])[1])
+      || (bytes.length === 11 && bytes[0] === 0xF0 && (bytes[7] === 0x72 || bytes[7] === 0x73) && bytes[8] === 1 && bytes[10] === 0xF7);
+    if (!ok) throw new Error("Comando não permitido: " + hex(bytes));
+    const job = this.queue.then(async () => {
+      if (!this.out) throw new Error("Sem conexão com o amp.");
+      const data = Uint8Array.from(bytes), c = this.out;
+      if (c.writeValueWithoutResponse && c.properties?.writeWithoutResponse !== false) { await c.writeValueWithoutResponse(data); await sleep(4); }
+      else if (c.writeValueWithResponse) await c.writeValueWithResponse(data);
+      else await c.writeValue(data);
+    });
+    this.queue = job.catch(e => this.log("falhou ao enviar: " + (e.message || e)));
+    return job;
+  }
+
+  change(cc, value) {
+    this.edits++;
+    this.sent.push([cc, value, performance.now()]);
+    if (this.sent.length > 80) this.sent.shift();
+    if (this.live) this.live[CC.get(cc)[0]] = value;
+    return this.send([0xB0, cc, value]);
+  }
+
+  /** Arrastar um controle gera valores demais: só o mais novo de cada um sai, a cada 50 ms. */
+  turnKnob(cc, value) {
+    if (this.live) this.live[CC.get(cc)[0]] = value;
+    this.knobs.set(cc, value);
+    this.timer ??= setInterval(() => {
+      if (!this.knobs.size) { clearInterval(this.timer); this.timer = null; return; }
+      const all = [...this.knobs]; this.knobs.clear();
+      for (const [c, v] of all) this.change(c, v).catch(() => {});
+    }, 50);
+  }
+
+  async select(n) {
+    const turn = ++this.turn;
+    this.knobs.clear(); this.edits++;
+    this.program = n; this.live = this.presets[n]?.slice() || null;
+    this.sent.push(["pc", n, performance.now()]);
+    this.emit("live");
+    await this.send([0xC0, n]);
+    await sleep(80);
+    if (turn === this.turn) { await this.readLive(900); this.emit("live"); }
+  }
+
+  /** Faz o amp soar como `want`, confere lendo de volta e insiste no que não pegou. Devolve o que o amp recusou. */
+  async play(want) {
+    const turn = ++this.turn, start = performance.now();
+    this.knobs.clear();
+    const list = liveChanges(this.live, want);
+    await Promise.all(list.map(([cc, v]) => this.change(cc, v)));
+    const sentIn = Math.round(performance.now() - start);
+    this.emit("live");
+    let wrong = [];
+    for (let round = 0; round < 4; round++) {
+      await sleep(70 + round * 60);
+      if (turn !== this.turn) return { stale: true };
+      const got = await this.readLive(900);
+      if (turn !== this.turn) return { stale: true };
+      if (!got) { this.log("sem resposta ao conferir"); continue; }
+      wrong = differences(want, got);
+      if (!wrong.length) break;
+      this.log(`volta ${round + 1}: ${wrong.map(([cc, a, b]) => `${CC.get(cc)[2]} ${a}→${b}`).join(", ")}`);
+      if (round < 3) await Promise.all(wrong.map(([cc, v]) => this.change(cc, v)));
+    }
+    const took = Math.round(performance.now() - start);
+    this.log(`som: ${list.length} ajustes, enviados em ${sentIn} ms, conferidos em ${took} ms, ${wrong.length} diferentes`);
+    this.emit("live");
+    return { count: list.length, sentIn, took, wrong: wrong.map(([cc]) => CC.get(cc)[2]) };
+  }
+
+  readLive(ms) { return this.ask(0x73, 0, ms); }
+  readPreset(n, ms = 900) { return this.ask(0x72, n, ms); }
+
+  ask(where, n, ms) {
+    const job = this.gate.then(async () => {
+      const key = where + ":" + n, edits = this.edits;
+      let timer;
+      const answer = new Promise(r => { this.pending.set(key, r); timer = setTimeout(() => r(null), ms); });
+      try {
+        await this.send([0xF0, 0, 0x21, 0x15, 0x7F, 0x7F, 0x7F, where, 1, n, 0xF7]);
+        const reply = await answer;
+        if (!reply) return null;
+        if (where === 0x72) this.presets[n] = reply.data.slice();
+        else if (edits === this.edits) { this.live = reply.data.slice(); this.program = reply.n; }
+        return reply.data;
+      } catch { return null; }
+      finally { clearTimeout(timer); this.pending.delete(key); }
+    });
+    this.gate = job;
+    return job;
+  }
+
+  async readAll(progress) {
+    let ok = 0;
+    const start = performance.now();
+    for (let n = 0; n < 100 && this.state === "on"; n++) {
+      if (await this.readPreset(n) || await this.readPreset(n, 1500)) ok++;
+      progress(n + 1);
+    }
+    this.log(`lista: ${ok} de 100 em ${Math.round(performance.now() - start)} ms`);
+    return ok;
+  }
+
+  receive(bytes) {
+    if (this.samples < 6) { this.samples++; this.log(`recebi ${bytes.length} bytes: ${hex(bytes.slice(0, 24))}`); }
+    for (let i = 0; i < bytes.length;) {
+      const b = bytes[i];
+      if (b === 0xF0) { this.partial = [b]; i++; continue; }
+      if (this.partial) { // resposta grande, que pode vir em pedaços
+        this.partial.push(b); i++;
+        if (b === 0xF7) { const m = this.partial; this.partial = null; this.onSysEx(m); }
+        else if (b > 0x7F || this.partial.length > 200) this.partial = null;
+        continue;
+      }
+      const kind = b & 0xF0;
+      if (kind === 0xC0) { this.onProgram(bytes[i + 1]); i += 2; }
+      else if (kind === 0xB0) { this.onControl(bytes[i + 1], bytes[i + 2]); i += 3; }
+      else if (b > 0x7F) i += 3;
+      else i++;
+    }
+  }
+
+  onSysEx(m) {
+    if (m[1] !== 0 || m[2] !== 0x21 || m[3] !== 0x15 || m[8] !== 3) return;
+    const data = Uint8Array.from(m.slice(10, -1));
+    if (data.length < 62) { this.log(`resposta curta: ${data.length}`); return; }
+    this.pending.get(m[7] + ":" + (m[7] === 0x73 ? 0 : m[9]))?.({ n: m[9], data });
+  }
+
+  isEcho(cc, v) { const now = performance.now(); return this.sent.some(([c, x, t]) => c === cc && x === v && now - t < 600); }
+
+  onProgram(n) {
+    if (!(n < 100) || this.isEcho("pc", n)) return;
+    this.turn++; this.edits++;
+    this.program = n; this.live = this.presets[n]?.slice() || null;
+    this.emit("live");
+    sleep(80).then(() => this.readLive(900)).then(() => this.emit("live"));
+  }
+
+  onControl(cc, v) {
+    if (!CC.has(cc) || v === undefined || !this.live || this.isEcho(cc, v)) return;
+    this.live[CC.get(cc)[0]] = v;
+    this.emit("live");
+  }
+}
+
+function props(c) { const o = {}; for (const k of ["read", "write", "writeWithoutResponse", "notify"]) o[k] = c.properties?.[k]; return o; }
+
+/** Lê um arquivo .codecontrol, o mesmo do PC. */
+function parsePresets(text) {
+  let root;
+  try { root = JSON.parse(text.replace(/^\uFEFF/, "")); } catch { throw new Error("Esse arquivo não é de presets do CODE."); }
+  if (!Array.isArray(root?.presets) || !root.presets.length) throw new Error("Não achei presets nesse arquivo.");
+  return root.presets.map(o => {
+    const name = String(o.nome || [o.musica, o.parte].filter(Boolean).join(" ") || "Preset");
+    const data = o.dados ? unhex(String(o.dados)) : fromSettings(o, name);
+    if (data.length < 62 || data.length > 64 || ![...CC.values()].every(([at, max]) => data[at] <= max)) throw new Error(`“${name}” tem valores que o CODE não conhece.`);
+    return { name, song: o.musica ? String(o.musica) : null, part: o.parte ? String(o.parte) : null, data: hex(data) };
+  });
+}
+
+function fromSettings(o, name) {
+  const d = new Uint8Array(64), same = (a, b) => a.toLowerCase() === String(b).trim().toLowerCase();
+  const plain = name.normalize("NFD").replace(/[^ -~]/g, "");
+  for (let i = 0; i < 18; i++) d[i] = i < plain.length ? plain.charCodeAt(i) : 32;
+  d.set([1, 2, 3, 4], 60);
+  for (const [n, , at] of KNOBS) {
+    const v = o[n.toLowerCase()] ?? ({ Presence: 50, Resonance: 50, Gate: 0 })[n];
+    if (!(Number.isInteger(v) && v >= 0 && v <= 100)) throw new Error(`Falta “${n}” em “${name}”.`);
+    d[at] = v;
+  }
+  for (const b of [...SPEAKERS, ...EFFECTS]) {
+    const B = BLOCKS[b], fx = o[B.key];
+    if (fx === undefined && EFFECTS.includes(b)) continue;
+    const type = B.types.findIndex(t => same(t, B.params ? fx.tipo : fx));
+    if (type < 0) throw new Error(`O CODE não tem o ${B.title} de “${name}”.`);
+    d[B.type[1]] = type; d[B.on[1]] = fx.ligado === false ? 0 : 1;
+    (B.params?.[type] || []).forEach((p, i) => {
+      const v = fx[p.name];
+      const raw = v === undefined ? (p.choices ? 0 : p.max === 4000 ? 400 : p.off < 0 ? -p.off : p.max / 2) : p.choices ? p.choices.findIndex(c => same(c, v)) : v - p.off;
+      if (!(raw >= 0 && raw <= p.max)) throw new Error(`“${p.name}” de “${name}” não existe no amp.`);
+      if (p === TIME) { d[41] = raw >> 7; d[42] = raw & 127; } else d[B.at[i]] = raw;
+    });
+  }
+  return d;
+}
+
+const ZOIO = "{\"formato\": \"CODE Control\", \"versao\": 1, \"presets\": [{\"nome\": \"Zoio 1 Limpo\", \"musica\": \"Zóio de Lula\", \"parte\": \"1 limpo\", \"gain\": 45, \"bass\": 45, \"middle\": 40, \"treble\": 66, \"volume\": 60, \"presence\": 58, \"resonance\": 45, \"gate\": 8, \"amp\": \"CL American\", \"power\": \"American Class A/B\", \"gabinete\": \"1960V\", \"pedal\": {\"tipo\": \"Compressor\", \"Tone\": 65, \"Ratio\": 35, \"Compression\": 40, \"Level\": 60}}, {\"nome\": \"Zoio 2 Pre-refrao\", \"musica\": \"Zóio de Lula\", \"parte\": \"2 pré-refrão\", \"gain\": 52, \"bass\": 48, \"middle\": 42, \"treble\": 62, \"volume\": 52, \"presence\": 55, \"resonance\": 48, \"gate\": 12, \"amp\": \"CR American\", \"power\": \"American Class A/B\", \"gabinete\": \"1960V\", \"pedal\": {\"tipo\": \"Compressor\", \"Tone\": 55, \"Ratio\": 25, \"Compression\": 25, \"Level\": 55}, \"modulacao\": {\"tipo\": \"Chorus\", \"Mode\": \"CLS\", \"Speed\": 30, \"Depth\": 60, \"Tone\": 60}, \"delay\": {\"tipo\": \"Studio\", \"Time\": 110, \"Feedback\": 0, \"Frequency\": 65, \"Level\": 35}, \"reverb\": {\"tipo\": \"Spring\", \"Decay\": 30, \"Pre-delay\": 5, \"Tone\": 55, \"Level\": 25}}, {\"nome\": \"Zoio 3 Drive\", \"musica\": \"Zóio de Lula\", \"parte\": \"3 drive\", \"gain\": 55, \"bass\": 55, \"middle\": 38, \"treble\": 60, \"volume\": 48, \"presence\": 52, \"resonance\": 55, \"gate\": 25, \"amp\": \"OD American\", \"power\": \"American Class A/B\", \"gabinete\": \"1960V\"}]}";
+
+// Um amp de mentira que fala como o CODE, para ver a tela sem o amp e para os testes.
+class FakeCode {
+  constructor() {
+    const names = ["Clean Cristal", "Plexi 1968", "Crunch Blues", "JCM Rock", "Lead Longo", "Metal Seco", "Jubilee Solo", "Acustico Sala", "Tremolo Surf", "Delay Infinito"];
+    this.slots = Array.from({ length: 100 }, (_, n) => fromSettings({ gain: 20 + n * 7 % 70, bass: 50, middle: 40 + n * 3 % 40, treble: 55, volume: 50, amp: BLOCKS.amp.types[n % 15], power: BLOCKS.power.types[n % 4], gabinete: BLOCKS.cab.types[n % 8],
+      ...(n % 2 ? { delay: { tipo: "Studio", Time: 300 + n } } : { reverb: { tipo: "Hall" } }) }, names[n] || `Preset ${n + 1}`));
+    this.program = 1; this.live = this.slots[1].slice(); this.chunk = 20; this.received = []; this.drop = () => false;
+    const self = this, out = new EventTarget(), input = new EventTarget(), device = new EventTarget();
+    Object.assign(out, { properties: { write: true, writeWithoutResponse: true }, writeValueWithoutResponse: async v => { if (!device.gatt.connected) throw new Error("GATT"); self.take(new Uint8Array(v.buffer || v)); } });
+    Object.assign(input, { properties: { notify: true }, startNotifications: async () => input });
+    device.name = "CODE50 (demonstração)";
+    device.gatt = { connected: false,
+      connect: async () => { if (self.away) throw new Error("fora de alcance"); device.gatt.connected = true; return device.gatt; },
+      disconnect: () => { if (device.gatt.connected) { device.gatt.connected = false; device.dispatchEvent(new Event("gattserverdisconnected")); } },
+      getPrimaryService: async id => { if (id !== SVC) throw new Error("serviço"); return { getCharacteristic: async c => c === CHR_WRITE ? out : input }; } };
+    this.device = device; this.input = input;
+  }
+  requestDevice() { return Promise.resolve(this.device); }
+  say(bytes) {
+    setTimeout(() => {
+      for (let i = 0; i < bytes.length; i += this.chunk) { this.input.value = new DataView(Uint8Array.from(bytes.slice(i, i + this.chunk)).buffer); this.input.dispatchEvent(new Event("characteristicvaluechanged")); }
+    }, 12);
+  }
+  take(b) {
+    this.received.push([...b]);
+    if (this.drop(b)) return;
+    if (b[0] === 0xC0) { this.program = b[1]; this.live = this.slots[b[1]].slice(); this.say([0xC0, b[1]]); }
+    else if (b[0] === 0xB0) { const c = CC.get(b[1]); if (c && b[2] <= c[1]) this.live[c[0]] = b[2]; this.say([...b]); }
+    else if (b[0] === 0xF0) { const live = b[7] === 0x73; this.say([0xF0, 0, 0x21, 0x15, 0x30, 0x10, 0, b[7], 3, live ? this.program : b[9], ...(live ? this.live : this.slots[b[9]]), 0xF7]); }
+  }
+  panel(bytes) { if (bytes[0] === 0xC0) { this.program = bytes[1]; this.live = this.slots[bytes[1]].slice(); } else this.live[CC.get(bytes[1])[0]] = bytes[2]; this.say(bytes); }
+}
+
+
+const VERSION = "0.1";
+const h = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (k in e && k !== "style" && k !== "list") e[k] = v; else e.setAttribute(k, v);
+  e.append(...kids.flat().filter(x => x !== null && x !== undefined && x !== false));
+  return e;
+};
+const $ = id => document.getElementById(id);
+const demo = new URLSearchParams(location.search).has("demo");
+const KEY = demo ? "code-demo-" : "code-";
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* navegação privada */ } };
+
+const notes = [];
+const log = t => { notes.push(new Date().toTimeString().slice(0, 8) + " " + t); if (notes.length > 300) notes.shift(); if ($("notes")) $("notes").value = notes.join("\n"); };
+const amp = new Amp(log);
+let names = load("names", []), songs = load("songs", null), song = load("song", 0), part = 0, page = load("page", "show"), editing = false, search = "", reading = 0, library = load("library", []);
+if (!songs) songs = [{ name: "Zóio de Lula", parts: parsePresets(ZOIO).map(p => ({ name: p.part.replace(/^\d+ /, ""), sound: p.name, data: p.data })) }];
+song = Math.min(song, Math.max(0, songs.length - 1));
+let played = false; // se o som da vez foi mesmo mandado para o amp
+
+let toastTimer;
+function toast(text, good) { $("toast").textContent = text; $("toast").className = good ? "good" : ""; $("toast").hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").hidden = true, good ? 2500 : 7000); }
+
+async function connect(all) {
+  const bluetooth = demo ? window.fake : navigator.bluetooth;
+  if (!bluetooth) { toast("Este navegador não tem Bluetooth. No iPhone, abra este endereço no Bluefy."); return; }
+  try { await amp.pick(bluetooth, all); }
+  catch (e) {
+    if (amp.state === "connecting") amp.leave();
+    log(`conectar: ${e.name || ""} ${e.message || e}`);
+    if (/cancel/i.test(e.message || "") || e.name === "NotFoundError") toast("O amp não apareceu na lista? Tente em Mais, Ver todos os aparelhos.", true);
+    else toast("Não consegui conectar: " + (e.message || e));
+    return;
+  }
+  stayAwake();
+  readNames();
+}
+
+async function readNames() {
+  if (reading) return;
+  reading = 1;
+  const ok = await amp.readAll(n => { reading = n; const d = amp.presets[n - 1]; if (d) names[n - 1] = nameOf(d); const r = $("reading"); if (r) r.textContent = `Lendo os presets: ${n} de 100`; const t = $("n" + (n - 1)); if (t && d) t.textContent = names[n - 1]; });
+  reading = 0;
+  if (ok) save("names", names);
+  if (ok < 100 && amp.state === "on") toast(`Só consegui ler ${ok} dos 100 presets.`);
+  if (!busy()) render();
+}
+
+let lock;
+async function stayAwake() { try { if (!lock || lock.released) lock = await navigator.wakeLock.request("screen"); } catch { log("a tela pode apagar sozinha neste navegador"); } }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && amp.state === "on") stayAwake(); });
+
+const on = () => amp.state === "on";
+const busy = () => ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName);
+const title = n => `${String(n + 1).padStart(2, "0")} ${names[n] || ""}`.trim();
+
+async function playData(data) {
+  const r = await amp.play(unhex(data)).catch(e => { toast("Não consegui mandar o som: " + e.message); return null; });
+  if (r?.wrong?.length) toast(`O amp não aceitou tudo: ${[...new Set(r.wrong)].join(", ")}.`);
+}
+function playPart(i) {
+  const s = songs[song], p = s?.parts[i];
+  if (!p) return;
+  part = i;
+  if (!on()) { played = false; render(); toast("Conecte no amp primeiro."); return; }
+  played = true;
+  render();
+  if (p.data) playData(p.data); else amp.select(p.slot).catch(() => {});
+}
+function nextPart(step) { const n = songs[song]?.parts.length; if (n) playPart(played ? (part + step + n) % n : part); }
+function goTo(i) { if (i < 0 || i >= songs.length) return; song = i; part = 0; played = false; save("song", song); if (on() && !editing && songs[i].parts.length) playPart(0); else render(); }
+
+// ------------------------------------------------------------------ telas
+
+function showPage() {
+  if (editing) return editPage();
+  const s = songs[song];
+  if (!s) return [h("div", { class: "center" }, h("h2", {}, "Nenhuma música ainda"), h("button", { class: "gold", onclick: () => { editing = true; render(); } }, "Montar o show"))];
+  const n = s.parts.length;
+  return [
+    h("div", { class: "row" }, h("span", { class: "muted grow" }, `Música ${song + 1} de ${songs.length}`), h("button", { class: "plain", onclick: () => { editing = true; render(); } }, "Editar")),
+    h("h1", {}, s.name || "Sem nome"),
+    n ? h("div", { class: "sounds" }, s.parts.map((p, i) => h("button", { class: "sound" + (played && i === part ? " on" : ""), onclick: () => playPart(i) }, p.name || `Som ${i + 1}`, h("small", {}, p.data ? "♪ " + p.sound : title(p.slot)))))
+      : h("p", { class: "muted" }, "Essa música ainda não tem sons. Toque em Editar."),
+    n > 1 && h("div", { class: "big" }, h("button", { onclick: () => nextPart(-1) }, "‹ Som"), h("button", { class: "gold", onclick: () => nextPart(1) }, "Próximo som ›")),
+    h("div", { class: "two" }, h("button", { disabled: song === 0, onclick: () => goTo(song - 1) }, "‹ Música"), h("button", { disabled: song >= songs.length - 1, onclick: () => goTo(song + 1) }, "Música ›")),
+    songs[song + 1] && h("p", { class: "muted" }, "A seguir: " + songs[song + 1].name),
+  ];
+}
+
+function editPage() {
+  const s = songs[song], keep = () => save("songs", songs);
+  const move = (list, i, d) => { [list[i], list[i + d]] = [list[i + d], list[i]]; };
+  const options = p => [...names.keys()].length < 100 ? Array.from({ length: 100 }, (_, n) => n) : [...names.keys()];
+  return [
+    h("div", { class: "row", style: "margin-bottom:12px" }, h("h2", { class: "grow" }, "Montar o show"), h("button", { class: "gold", onclick: () => { editing = false; keep(); render(); } }, "Pronto")),
+    h("div", { class: "card" }, songs.map((x, i) => h("button", { class: "item" + (i === song ? " on" : ""), onclick: () => { song = i; part = 0; played = false; save("song", i); render(); } }, h("span", {}, i + 1), h("span", { class: "grow cut" }, x.name || "Sem nome"))),
+      h("button", { class: "plain", onclick: () => { songs.push({ name: "", parts: [] }); song = songs.length - 1; part = 0; played = false; keep(); render(); $("song").focus(); } }, "+ Música")),
+    s && h("div", { class: "card" },
+      h("input", { id: "song", type: "text", value: s.name, placeholder: "Nome da música", "aria-label": "Nome da música", oninput: e => { s.name = e.target.value; keep(); } }),
+      s.parts.map((p, i) => h("div", { style: "margin-top:14px;border-top:1px solid var(--line);padding-top:12px" },
+        h("div", { class: "row" }, h("input", { type: "text", class: "grow", value: p.name, placeholder: `Som ${i + 1}`, "aria-label": "Nome do som", oninput: e => { p.name = e.target.value; keep(); } }),
+          h("button", { disabled: i === 0, "aria-label": "Subir som", onclick: () => { move(s.parts, i, -1); keep(); render(); } }, "↑"),
+          h("button", { class: "red", "aria-label": "Tirar som", onclick: () => { s.parts.splice(i, 1); part = 0; played = false; keep(); render(); } }, "✕")),
+        h("select", { style: "margin-top:8px", "aria-label": "Preset do som", onchange: e => { const v = e.target.value; if (v === "file") return; if (v[0] === "l") { const l = library[+v.slice(1)]; p.data = l.data; p.sound = l.name; } else { p.slot = +v; delete p.data; delete p.sound; } keep(); render(); } },
+          p.data && h("option", { value: "file", selected: true }, "♪ " + p.sound),
+          library.map((l, n) => h("option", { value: "l" + n }, "♪ " + l.name)),
+          options(p).map(n => h("option", { value: n, selected: !p.data && p.slot === n }, title(n)))))),
+      h("div", { class: "two", style: "margin-top:14px" },
+        h("button", { onclick: () => { s.parts.push({ name: ["Base", "Drive", "Solo"][s.parts.length] || `Som ${s.parts.length + 1}`, slot: Math.max(0, amp.program) }); keep(); render(); } }, "+ Som"),
+        h("button", { disabled: !on() || !amp.live, onclick: () => { s.parts.push({ name: `Som ${s.parts.length + 1}`, sound: "Som guardado", data: hex(amp.live) }); keep(); render(); toast("Guardei o som que está tocando.", true); } }, "+ Som de agora"))),
+    s && h("div", { class: "two" }, h("button", { disabled: song === 0, onclick: () => { move(songs, song, -1); song--; keep(); save("song", song); render(); } }, "Subir música"),
+      h("button", { class: "red", onclick: () => { if (!confirm(`Tirar “${s.name || "Sem nome"}” do show?`)) return; songs.splice(song, 1); song = Math.max(0, song - 1); part = 0; played = false; keep(); save("song", song); render(); } }, "Tirar música")),
+  ];
+}
+
+function presetsPage() {
+  const q = search.trim().toLowerCase();
+  return [
+    h("input", { type: "search", placeholder: "Buscar por nome ou número", "aria-label": "Buscar preset", value: search, oninput: e => { search = e.target.value; list.replaceChildren(...rows()); } }),
+    h("p", { class: "muted", id: "reading" }, reading ? `Lendo os presets: ${reading} de 100` : ""),
+    list = h("div", {}, rows()),
+  ];
+  function rows() {
+    const s = search.trim().toLowerCase();
+    return Array.from({ length: 100 }, (_, n) => n).filter(n => !s || title(n).toLowerCase().includes(s)).map(n =>
+      h("button", { class: "item" + (on() && n === amp.program ? " on" : ""), disabled: !on(), onclick: () => { played = false; amp.select(n).catch(() => {}); } }, h("span", {}, String(n + 1).padStart(2, "0")), h("span", { class: "grow cut", id: "n" + n }, names[n] || "…")));
+  }
+}
+let list;
+
+function slider(spec, raw, send) {
+  const text = v => (spec.off && v + spec.off > 0 ? "+" : "") + (v + spec.off) + spec.unit, out = h("output", {}, text(raw));
+  const paint = e => e.style.setProperty("--v", 100 * e.value / spec.max + "%");
+  const r = h("input", { type: "range", min: 0, max: spec.max, "aria-label": spec.name, oninput: e => { const v = +e.target.value; out.textContent = text(v); paint(r); send(v); }, onchange: () => r.blur() });
+  r.max = spec.max; r.value = raw; paint(r);
+  return h("div", { class: "knob" }, h("label", {}, spec.name), r, out);
+}
+
+function soundPage() {
+  const d = amp.live;
+  if (!on() || !d) return [h("div", { class: "center" }, h("h2", {}, "Conecte no amp para mexer no som"), h("button", { class: "gold", onclick: () => connect() }, "Conectar"))];
+  const block = b => {
+    const B = BLOCKS[b], type = d[B.type[1]], active = !!d[B.on[1]], specs = B.params?.[type] || [];
+    return h("div", { class: "card" },
+      h("div", { class: "row", style: "margin-bottom:10px" }, h("h2", { class: "grow" }, B.title), h("button", { class: "switch" + (active ? " on" : ""), role: "switch", "aria-checked": String(active), "aria-label": B.title, onclick: () => { amp.change(B.on[0], active ? 0 : 1).catch(() => {}); render(); } })),
+      h("select", { "aria-label": "Tipo de " + B.title, onchange: async e => { const v = +e.target.value; e.target.blur(); await amp.change(B.type[0], v).catch(() => {}); render(); await sleep(150); await amp.readLive(900); if (!busy()) render(); } }, B.types.map((t, i) => h("option", { value: i, selected: i === type }, t))),
+      h("div", { class: active ? "" : "off" }, specs.map((p, i) => p.choices
+        ? h("div", { class: "knob", style: "grid-template-columns:96px 1fr" }, h("label", {}, p.name), h("select", { "aria-label": p.name, onchange: e => { amp.change(B.cc[i], +e.target.value).catch(() => {}); e.target.blur(); } }, p.choices.map((c, n) => h("option", { value: n, selected: n === d[B.at[i]] }, c))))
+        : p === TIME ? slider(p, timeOf(d), v => { amp.turnKnob(TIME_MSB, v >> 7); amp.turnKnob(TIME_LSB, v & 127); })
+        : slider(p, d[B.at[i]], v => amp.turnKnob(B.cc[i], v)))));
+  };
+  return [
+    h("div", { class: "row", style: "margin-bottom:12px" }, h("div", { class: "grow" }, h("h2", { class: "cut" }, title(amp.program)), h("div", { class: "muted" }, "Mexe ao vivo. Nada é gravado no amp.")), h("button", { onclick: () => { played = false; amp.select(amp.program).catch(() => {}); } }, "Voltar")),
+    block("amp"),
+    h("div", { class: "card" }, KNOBS.map(([n, cc, at]) => slider(knob(n), d[at], v => amp.turnKnob(cc, v)))),
+    EFFECTS.map(block), block("power"), block("cab"),
+  ].flat();
+}
+
+function morePage() {
+  return [
+    h("div", { class: "card" }, h("h2", {}, "Abrir arquivo de presets"), h("p", { class: "muted" }, "O mesmo arquivo .codecontrol do app do PC. Os sons entram no show, na ordem."),
+      h("input", { type: "file", "aria-label": "Abrir arquivo", onchange: async e => {
+        try {
+          const all = parsePresets(await e.target.files[0].text());
+          for (const p of all) library = [...library.filter(l => l.name !== p.name), { name: p.name, data: p.data }];
+          for (const name of new Set(all.map(p => p.song).filter(Boolean))) {
+            const parts = all.filter(p => p.song === name).map((p, i) => ({ name: (p.part || `Som ${i + 1}`).replace(/^\d+ /, ""), sound: p.name, data: p.data }));
+            const old = songs.find(s => s.name === name);
+            if (old) old.parts = parts; else songs.push({ name, parts });
+          }
+          save("library", library); save("songs", songs); played = false;
+          toast(all.length === 1 ? "Entrou 1 som." : `Entraram ${all.length} sons.`, true);
+        } catch (x) { toast(x.message); }
+        e.target.value = "";
+      } })),
+    h("div", { class: "card" }, h("h2", {}, "Diagnóstico"), h("p", { class: "muted" }, "Se algo der errado, toque em Copiar e cole na conversa."),
+      h("textarea", { id: "notes", readOnly: true, value: notes.join("\n"), "aria-label": "Diagnóstico" }),
+      h("div", { class: "two" }, h("button", { onclick: async () => { const t = $("notes"); try { await navigator.clipboard.writeText(t.value); toast("Copiado.", true); } catch { t.focus(); t.select(); t.setSelectionRange(0, 1e6); toast(document.execCommand("copy") ? "Copiado." : "Segure o dedo no texto para copiar.", true); } } }, "Copiar"),
+        h("button", { onclick: () => connect(true) }, "Ver todos os aparelhos"))),
+    h("p", { class: "muted" }, `CODE Control para iPhone, teste ${VERSION}. Nada é gravado no amp.`),
+  ];
+}
+
+const PAGES = { show: ["Show", showPage], presets: ["Presets", presetsPage], sound: ["Ajustes", soundPage], more: ["Mais", morePage] };
+if (!PAGES[page]) page = "show";
+let shown;
+function render() {
+  const main = $("main"), top = main.scrollTop, key = page + editing;
+  main.replaceChildren(...PAGES[page][1]().flat().filter(Boolean));
+  main.scrollTop = shown === key ? top : 0;
+  shown = key;
+  $("nav").replaceChildren(...Object.entries(PAGES).map(([k, [t]]) => h("button", { class: k === page ? "on" : "", onclick: () => { page = k; save("page", k); render(); } }, t)));
+  const link = $("link");
+  link.className = amp.state;
+  link.replaceChildren(h("i"), h("span", { class: "cut" }, on() ? amp.device.name || "Conectado" : amp.state === "connecting" ? "Conectando…" : "Conectar"));
+}
+$("link").addEventListener("click", () => { if (on()) { if (confirm("Desconectar do amp?")) { played = false; amp.leave(); } } else if (amp.state === "connecting") amp.leave(); else connect(); });
+let soon;
+amp.addEventListener("state", render);
+amp.addEventListener("live", () => { clearTimeout(soon); soon = setTimeout(() => { if (!busy() && !amp.knobs.size) render(); }, 60); });
+log(`versão ${VERSION}, ${navigator.userAgent}, bluetooth ${!!navigator.bluetooth}`);
+if (demo) window.fake = new FakeCode();
+render();
+
+</script></body></html>
