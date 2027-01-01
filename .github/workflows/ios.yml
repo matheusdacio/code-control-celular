@@ -1,0 +1,26 @@
+name: App para iPhone
+on: { push: { branches: [app] } }
+permissions: { contents: read }
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && cd ios && xcodegen
+      - name: App sem assinatura (quem assina é o PC, com o Apple ID da pessoa)
+        run: |
+          cd ios
+          xcodebuild -project CodeControl.xcodeproj -scheme CodeControl -configuration Release -sdk iphoneos -derivedDataPath out CODE_SIGNING_ALLOWED=NO build | tail -40
+          mkdir Payload && cp -R out/Build/Products/Release-iphoneos/CodeControl.app Payload/
+          zip -qry CodeControl.ipa Payload
+      - name: Abre no simulador
+        run: |
+          cd ios
+          xcodebuild -project CodeControl.xcodeproj -scheme CodeControl -configuration Debug -sdk iphonesimulator -derivedDataPath sim CODE_SIGNING_ALLOWED=NO build | tail -5
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if d['name'].startswith('iPhone')))")
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"
+          xcrun simctl install "$id" sim/Build/Products/Debug-iphonesimulator/CodeControl.app
+          xcrun simctl launch "$id" com.codecontrol.celular; sleep 12
+          xcrun simctl io "$id" screenshot tela.png
+      - uses: actions/upload-artifact@v4
+        with: { name: CodeControl-iPhone, path: "ios/CodeControl.ipa\nios/tela.png" }

@@ -36,6 +36,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
 .off{opacity:.45}.center{text-align:center;padding:36px 8px}.center button{margin:16px auto 0;display:block;min-width:230px}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(70px + env(safe-area-inset-bottom));background:#4a2b22;border:1px solid var(--red);border-radius:10px;padding:12px 14px;font-size:14px}#toast.good{background:#2b2a22;border-color:var(--gold)}#toast[hidden]{display:none}
 textarea{width:100%;height:220px;background:#0c0c0c;color:var(--muted);border:1px solid var(--line);border-radius:8px;font:12px/1.4 ui-monospace,monospace;user-select:text;-webkit-user-select:text}
+
+.strip{margin:-4px 0 12px}.strip i{width:9px;height:9px;border-radius:50%;background:var(--red);flex:none}.strip i.on{background:#6fbf73}.strip button{padding:6px 10px;min-height:36px}
+#sheet{position:fixed;inset:0;background:#000a;display:flex;align-items:flex-end;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}#sheet .card{width:100%;max-height:70vh;overflow-y:auto;margin:0}#sheet .card>button{width:100%;margin-top:10px}
 </style></head><body>
 <header><b>CODE <span>Control</span></b><button id="link"></button></header>
 <main id="main"></main><nav id="nav"></nav><div id="toast" role="status" hidden></div>
@@ -365,6 +368,186 @@ function fromSettings(o, name) {
   return d;
 }
 
+
+// Ligação com o app instalado. Numa página comum do navegador, nada disto existe e o resto segue como antes.
+// Pedidos vão por code.postMessage(...) e voltam como promessa; novidades chegam por nativeEvent(...).
+const native = window.webkit?.messageHandlers?.code || null;
+const nativeEvents = new EventTarget();
+window.nativeEvent = m => nativeEvents.dispatchEvent(Object.assign(new Event(m.type), { m }));
+
+/** Rede: o app fala com o Mac sem as travas do navegador; a página fala direto, quando o navegador deixa. */
+const Net = {
+  async request(method, url, headers = {}, body = null, ms = 1000) {
+    if (native) return native.postMessage({ do: "http", method, url, headers, body, ms });
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), ms);
+    try { const r = await fetch(url, { method, headers, body, signal: stop.signal }); return { status: r.status, text: await r.text() }; }
+    finally { clearTimeout(timer); }
+  },
+  /** Lê um endereço que nunca acaba, linha por linha. Devolve como parar. */
+  listen(url, line, end) {
+    let over = false;
+    const finish = () => { if (!over) { over = true; end(); } };
+    if (native) {
+      const id = Math.random().toString(36).slice(2), onLine = e => { if (e.m.id === id && !over) line(e.m.text); };
+      const off = () => { nativeEvents.removeEventListener("line", onLine); nativeEvents.removeEventListener("end", onEnd); };
+      const onEnd = e => { if (e.m.id === id) { off(); finish(); } };
+      nativeEvents.addEventListener("line", onLine); nativeEvents.addEventListener("end", onEnd);
+      native.postMessage({ do: "listen", id, url }).catch(() => { off(); finish(); });
+      return () => { over = true; off(); native.postMessage({ do: "stop", id }).catch(() => {}); };
+    }
+    const stop = new AbortController();
+    (async () => {
+      const r = await fetch(url, { signal: stop.signal });
+      if (!r.ok) throw new Error(r.status);
+      const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+      for (let text = ""; ;) {
+        const { value, done } = await reader.read();
+        if (done) return;
+        const lines = (text + value).split("\n"); text = lines.pop();
+        for (const l of lines) if (!over) line(l.replace(/\r$/, ""));
+      }
+    })().catch(() => {}).finally(finish);
+    return () => { over = true; stop.abort(); };
+  },
+};
+
+/** O Bluetooth do app, com a mesma cara do Web Bluetooth que o resto usa. */
+class NativeBluetooth {
+  constructor() {
+    this.devices = new Map();
+    nativeEvents.addEventListener("ble.off", e => this.devices.get(e.m.id)?.dropped());
+    nativeEvents.addEventListener("ble.value", e => this.devices.get(e.m.id)?.heard(unhex(e.m.hex)));
+  }
+  device(id, name) {
+    if (this.devices.has(id)) return this.devices.get(id);
+    const d = new EventTarget(), input = new EventTarget();
+    const out = { properties: { write: true, writeWithoutResponse: true }, writeValueWithoutResponse: v => native.postMessage({ do: "ble.write", id, hex: hex(v) }) };
+    Object.assign(input, { properties: { notify: true }, startNotifications: async () => input });
+    const service = { getCharacteristic: async c => c === CHR_WRITE ? out : input };
+    d.id = id; d.name = name;
+    d.gatt = { connected: false, getPrimaryService: async () => service,
+      connect: async () => { await native.postMessage({ do: "ble.connect", id }); d.gatt.connected = true; return d.gatt; },
+      disconnect: () => { native.postMessage({ do: "ble.disconnect", id }).catch(() => {}); d.dropped(); } };
+    d.dropped = () => { if (d.gatt.connected) { d.gatt.connected = false; d.dispatchEvent(new Event("gattserverdisconnected")); } };
+    d.heard = b => { input.value = new DataView(b.buffer); input.dispatchEvent(new Event("characteristicvaluechanged")); };
+    this.devices.set(id, d);
+    return d;
+  }
+  /** O app não tem a janelinha de escolha do navegador: a lista é nossa. Na segunda vez liga direto no mesmo amp. */
+  async requestDevice(options) {
+    const all = !!options.acceptAllDevices, last = load("amp", null);
+    if (last && !all) return this.device(last.id, last.name);
+    const list = h("div", {}), seen = new Set();
+    let found, done;
+    const chosen = new Promise((yes, no) => done = d => d ? yes(d) : no(Object.assign(new Error("User cancelled"), { name: "NotFoundError" })));
+    const sheet = h("div", { id: "sheet", role: "dialog", "aria-label": "Escolher o amp" }, h("div", { class: "card" }, h("h2", {}, "Procurando o amp…"),
+      h("p", { class: "muted" }, "Toque no CODE quando ele aparecer."), list, h("button", { onclick: () => done(null) }, "Cancelar")));
+    nativeEvents.addEventListener("ble.found", found = ({ m }) => {
+      if (seen.has(m.id)) return;
+      seen.add(m.id);
+      list.append(h("button", { class: "item", onclick: () => { save("amp", { id: m.id, name: m.name }); done(this.device(m.id, m.name)); } }, h("span", { class: "grow cut", style: "color:inherit" }, m.name || "Sem nome")));
+    });
+    document.body.append(sheet);
+    try { await native.postMessage({ do: "ble.scan", all }); return await chosen; }
+    finally { nativeEvents.removeEventListener("ble.found", found); sheet.remove(); native.postMessage({ do: "ble.stopScan" }).catch(() => {}); }
+  }
+  forget() { try { localStorage.removeItem(KEY + "amp"); } catch { /* nada */ } }
+}
+
+
+// Segue o Stryx Mesa, o programa da banda no Mac, e passa a música para todos quando a pessoa foi liberada lá.
+// Mesmas regras do CODE Control do PC (StryxMesaClient e BandFollower).
+
+/** Aceita o endereço como a pessoa digita ou como o QR code traz. */
+function macAddress(text) {
+  text = (text || "").trim();
+  if (!text) return null;
+  try {
+    const u = new URL(text.includes("://") ? text : "http://" + text);
+    if (u.protocol !== "http:" || !u.hostname || /[^\w.-]/.test(u.hostname)) return null;
+    return `http://${u.hostname}:${u.port || (/:80(\/|$)/.test(text) ? 80 : 4747)}`;
+  } catch { return null; }
+}
+
+class Band extends EventTarget {
+  constructor(log, { silence = 10000, retry = 2000 } = {}) {
+    super();
+    Object.assign(this, { log, silence, retry, url: null, linked: false, tried: false, set: null, index: -1, run: 0, busy: false, last: 0 });
+    this.nobody();
+    this.id = load("aparelho", "");
+    if (!/^[a-f0-9]{32}$/.test(this.id)) save("aparelho", this.id = hex(crypto.getRandomValues(new Uint8Array(16)))); // a liberação no Mac pertence a ele
+  }
+  nobody() { this.access = ""; this.name = ""; this.may = false; this.people = []; }
+  emit(name) { this.dispatchEvent(new Event(name)); }
+
+  start(url) {
+    this.stop();
+    this.url = url;
+    const run = ++this.run;
+    (async () => {
+      while (run === this.run) {
+        await this.listen(run);
+        if (run !== this.run) return;
+        if (this.linked) this.log("banda: conexão caiu");
+        this.linked = false; this.tried = true;
+        this.emit("change");
+        await sleep(this.retry);
+      }
+    })();
+  }
+  stop() { this.run++; this.close?.(); this.close = null; this.linked = this.tried = false; this.nobody(); }
+
+  listen(run) {
+    return new Promise(done => {
+      let timer, newest = 0;
+      const end = () => { clearTimeout(timer); this.close = null; done(); };
+      const alive = () => { clearTimeout(timer); timer = setTimeout(() => { close(); end(); }, this.silence); };
+      const close = Net.listen(`${this.url}/api/ouvir?aparelho=${this.id}`, async line => {
+        if (run !== this.run) return;
+        alive();
+        if (!line.startsWith("data:")) return;
+        const turn = ++newest;
+        try {
+          const v = JSON.parse(line.slice(5)), show = v.show;
+          if (this.set?.version !== show.versao) {
+            const r = await Net.request("GET", this.url + "/api/show", {}, null, 5000), s = JSON.parse(r.text);
+            if (run !== this.run || turn !== newest || s.versao !== show.versao) return; // mudou de novo: o aviso já vem
+            this.set = { version: s.versao, event: s.evento?.nome || "", songs: s.musicas.map(m => ({ id: !m.id || /^m\d+$/.test(m.id) ? "titulo:" + m.titulo.toLowerCase() : m.id, name: m.titulo })) };
+          }
+          this.access = v.estado || ""; this.name = v.nome || ""; this.people = v.estado === "novo" ? v.retornos || [] : [];
+          this.may = v.estado === "liberado" && show.posso === true;
+          this.index = show.atual >= 0 && show.atual < this.set.songs.length ? show.atual : -1;
+          if (!this.linked) this.log(`banda: ligado, ${this.set.songs.length} músicas, ${this.access || "sem estado"}`);
+          this.linked = true;
+          this.emit("change");
+        } catch (e) { this.log("banda: não entendi a resposta: " + (e.message || e)); }
+      }, end);
+      this.close = () => { close(); end(); };
+      alive();
+    });
+  }
+
+  async post(action, body) {
+    try {
+      const r = await Net.request("POST", `${this.url}/api/${action}`, { "content-type": "application/json", "x-stryx": "1", "x-aparelho": this.id }, JSON.stringify(body), 1000);
+      if (r.status === 200) return JSON.parse(r.text);
+      this.log(`banda: ${action} recusado (${r.status})`);
+    } catch (e) { this.log(`banda: ${action} não chegou: ${e.message || e}`); }
+    return null;
+  }
+  async askToBe(number) { return !!await this.post("pedir", { retorno: number }); }
+  async leave() { return !!await this.post("sair", {}); }
+
+  /** "foi", "estava" (ninguém andou: já era essa, ou outra pessoa acabou de trocar), "falhou", ou null para um toque repetido. */
+  async pass(index) {
+    if (this.busy || performance.now() - this.last < 400) return null;
+    this.busy = true;
+    const r = await this.post("trocarMusica", { indice: index });
+    this.busy = false; this.last = performance.now();
+    return !r ? "falhou" : r.trocou ? "foi" : "estava";
+  }
+}
+
 const ZOIO = "{\"formato\": \"CODE Control\", \"versao\": 1, \"presets\": [{\"nome\": \"Zoio 1 Limpo\", \"musica\": \"Zóio de Lula\", \"parte\": \"1 limpo\", \"gain\": 45, \"bass\": 45, \"middle\": 40, \"treble\": 66, \"volume\": 60, \"presence\": 58, \"resonance\": 45, \"gate\": 8, \"amp\": \"CL American\", \"power\": \"American Class A/B\", \"gabinete\": \"1960V\", \"pedal\": {\"tipo\": \"Compressor\", \"Tone\": 65, \"Ratio\": 35, \"Compression\": 40, \"Level\": 60}}, {\"nome\": \"Zoio 2 Pre-refrao\", \"musica\": \"Zóio de Lula\", \"parte\": \"2 pré-refrão\", \"gain\": 52, \"bass\": 48, \"middle\": 42, \"treble\": 62, \"volume\": 52, \"presence\": 55, \"resonance\": 48, \"gate\": 12, \"amp\": \"CR American\", \"power\": \"American Class A/B\", \"gabinete\": \"1960V\", \"pedal\": {\"tipo\": \"Compressor\", \"Tone\": 55, \"Ratio\": 25, \"Compression\": 25, \"Level\": 55}, \"modulacao\": {\"tipo\": \"Chorus\", \"Mode\": \"CLS\", \"Speed\": 30, \"Depth\": 60, \"Tone\": 60}, \"delay\": {\"tipo\": \"Studio\", \"Time\": 110, \"Feedback\": 0, \"Frequency\": 65, \"Level\": 35}, \"reverb\": {\"tipo\": \"Spring\", \"Decay\": 30, \"Pre-delay\": 5, \"Tone\": 55, \"Level\": 25}}, {\"nome\": \"Zoio 3 Drive\", \"musica\": \"Zóio de Lula\", \"parte\": \"3 drive\", \"gain\": 55, \"bass\": 55, \"middle\": 38, \"treble\": 60, \"volume\": 48, \"presence\": 52, \"resonance\": 55, \"gate\": 25, \"amp\": \"OD American\", \"power\": \"American Class A/B\", \"gabinete\": \"1960V\"}]}";
 
 // Um amp de mentira que fala como o CODE, para ver a tela sem o amp e para os testes.
@@ -401,11 +584,11 @@ class FakeCode {
 }
 
 
-const VERSION = "0.1";
+const VERSION = "0.2";
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (k in e && k !== "style" && k !== "list") e[k] = v; else e.setAttribute(k, v);
-  e.append(...kids.flat().filter(x => x !== null && x !== undefined && x !== false));
+  e.append(...kids.flat(9).filter(x => x !== null && x !== undefined && x !== false));
   return e;
 };
 const $ = id => document.getElementById(id);
@@ -419,18 +602,28 @@ const log = t => { notes.push(new Date().toTimeString().slice(0, 8) + " " + t); 
 const amp = new Amp(log);
 let names = load("names", []), songs = load("songs", null), song = load("song", 0), part = 0, page = load("page", "show"), editing = false, search = "", reading = 0, library = load("library", []);
 if (!songs) songs = [{ name: "Zóio de Lula", parts: parsePresets(ZOIO).map(p => ({ name: p.part.replace(/^\d+ /, ""), sound: p.name, data: p.data })) }];
-song = Math.min(song, Math.max(0, songs.length - 1));
+
+// Seguindo a banda, a lista é a do Stryx Mesa e os sons de cada música ficam guardados pelo id dela, seja qual for a ordem.
+const own = songs, band = new Band(log);
+let following = false, book = load("band", { version: 0, event: "", songs: [], parts: {} }), bandSong = -1, macText = load("mac", ""), person = "", bandNote = "";
+const keepSongs = () => following ? save("band", book) : save("songs", own);
+function useList() {
+  songs = following ? book.songs.map(s => ({ ...s, parts: book.parts[s.id] ??= [] })) : own;
+  song = following ? 0 : Math.min(load("song", 0), Math.max(0, own.length - 1)); part = 0;
+}
+useList();
 let played = false; // se o som da vez foi mesmo mandado para o amp
 
 let toastTimer;
 function toast(text, good) { $("toast").textContent = text; $("toast").className = good ? "good" : ""; $("toast").hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").hidden = true, good ? 2500 : 7000); }
 
 async function connect(all) {
-  const bluetooth = demo ? window.fake : navigator.bluetooth;
+  const bluetooth = demo ? window.fake : native ? radio : navigator.bluetooth;
   if (!bluetooth) { toast("Este navegador não tem Bluetooth. No iPhone, abra este endereço no Bluefy."); return; }
   try { await amp.pick(bluetooth, all); }
   catch (e) {
     if (amp.state === "connecting") amp.leave();
+    if (native) radio.forget(); // da próxima vez, mostra a lista
     log(`conectar: ${e.name || ""} ${e.message || e}`);
     if (/cancel/i.test(e.message || "") || e.name === "NotFoundError") toast("O amp não apareceu na lista? Tente em Mais, Ver todos os aparelhos.", true);
     else toast("Não consegui conectar: " + (e.message || e));
@@ -472,36 +665,113 @@ function playPart(i) {
   if (p.data) playData(p.data); else amp.select(p.slot).catch(() => {});
 }
 function nextPart(step) { const n = songs[song]?.parts.length; if (n) playPart(played ? (part + step + n) % n : part); }
-function goTo(i) { if (i < 0 || i >= songs.length) return; song = i; part = 0; played = false; save("song", song); if (on() && !editing && songs[i].parts.length) playPart(0); else render(); }
+function goTo(i) { if (i < 0 || i >= songs.length) return; song = i; part = 0; played = false; if (!following) save("song", song); if (on() && !editing && songs[i].parts.length) playPart(0); else render(); }
+
+// ------------------------------------------------------------------ banda
+
+const passes = () => following && band.linked && band.may;
+/** Com a banda toda, quando pode. O som troca quando o Mac avisa, junto com todos; se a rede falhar, troca sozinho. */
+async function pass(i) {
+  if (i < 0 || i >= songs.length) return;
+  if (!passes()) return goTo(i);
+  const r = await band.pass(i);
+  if (!r || !following) return;
+  if (r === "falhou") { goTo(i); toast("Não consegui passar para a banda: só o seu som mudou."); }
+  else if (r === "estava" && song !== bandSong) goTo(bandSong);
+}
+function follow(yes) {
+  following = yes; save("follow", yes);
+  played = false; editing = false; bandSong = -1; bandNote = "";
+  useList();
+  if (yes) connectBand(); else band.stop();
+  render();
+}
+function connectBand() {
+  const url = macAddress(macText);
+  band.stop();
+  bandNote = !macText.trim() ? "Digite o endereço que aparece na tela do Stryx Mesa, no Mac." : !url ? "Não entendi esse endereço. Ele é parecido com 192.168.0.10." : "";
+  if (url) { save("mac", macText); band.start(url); }
+  render();
+}
+band.addEventListener("change", () => {
+  if (!following) return;
+  const set = band.set;
+  let moved = false;
+  if (band.linked && set.version !== book.version) {
+    for (const s of set.songs) if (!book.parts[s.id]?.length) book.parts[s.id] = (own.find(o => o.name.trim().toLowerCase() === s.name.trim().toLowerCase())?.parts || []).map(p => ({ ...p }));
+    const id = songs[song]?.id;
+    Object.assign(book, { version: set.version, event: set.event, songs: set.songs });
+    keepSongs();
+    const was = part;
+    useList();
+    const same = songs.findIndex(s => s.id === id);
+    if (bandSong >= 0 && same === band.index) { song = bandSong = same; part = was; } else bandSong = -1;
+  }
+  // só quando a banda muda de verdade: o Mac repete o estado a cada 4 segundos
+  if (band.linked && band.index >= 0 && band.index !== bandSong) {
+    bandSong = band.index;
+    if (song !== bandSong || !played) { moved = true; goTo(bandSong); }
+  }
+  if (!moved && !busy()) render();
+});
+function bandText() {
+  if (!band.linked) return bandNote || (band.tried ? "Sem conexão com o Stryx Mesa. Passe as músicas na mão; ele reconecta sozinho." : "Conectando ao Stryx Mesa…");
+  if (!songs.length) return "Conectado, mas o Stryx Mesa está sem repertório. Use “Levar pro show” no site.";
+  return band.access === "novo" ? "Seguindo a banda. Para passar as músicas, diga quem é você." : band.access === "esperando" ? `Falta liberar ${band.name} no Mac.`
+    : band.may ? `Você é ${band.name} e passa as músicas pra todos.` : band.access === "liberado" ? `Você é ${band.name}, mas sem permissão para trocar as músicas.` : "Seguindo a banda.";
+}
+function bandStrip() {
+  const away = band.linked && bandSong >= 0 && song !== bandSong;
+  return [h("div", { class: "row strip" }, h("i", { class: band.linked ? "on" : "" }), h("span", { class: "muted grow", id: "band" }, bandText()),
+      (!band.linked || band.access === "novo") && h("button", { class: "plain", onclick: () => { page = "more"; save("page", page); render(); } }, "Abrir")),
+    away && h("div", { class: "card" }, h("p", { style: "margin-top:0" }, `A banda está em “${songs[bandSong]?.name}”.`),
+      h("div", { class: "two" }, h("button", { onclick: () => goTo(bandSong) }, "Ir para ela"), passes() && h("button", { onclick: () => pass(song) }, "Trazer a banda")))];
+}
+function bandCard() {
+  const reach = native || demo || location.protocol !== "https:";
+  return h("div", { class: "card" },
+    h("div", { class: "row" }, h("h2", { class: "grow" }, "Seguir a banda"), h("button", { class: "switch" + (following ? " on" : ""), role: "switch", "aria-checked": String(following), "aria-label": "Seguir a banda", disabled: !reach, onclick: () => follow(!following) })),
+    !reach ? h("p", { class: "muted" }, "Só no app instalado: o navegador não alcança o Mac da banda.") : !following ? h("p", { class: "muted" }, "Usa o repertório do Stryx Mesa e troca o som junto com a banda.") : [
+      h("p", {}, bandText()),
+      !band.linked && h("div", { class: "row" }, h("input", { type: "text", class: "grow", value: macText, placeholder: "192.168.0.10", "aria-label": "Endereço do Mac", autocapitalize: "off", autocomplete: "off", inputMode: "url", oninput: e => macText = e.target.value }), h("button", { onclick: () => { document.activeElement?.blur(); connectBand(); } }, "Ligar")),
+      band.linked && band.access === "novo" && (!band.people.length ? h("p", { class: "muted" }, "Os nomes aparecem quando o Mac estiver ligado na mesa de som.") : [
+        h("select", { "aria-label": "Quem é você?", onchange: e => { person = e.target.value; e.target.blur(); render(); } }, h("option", { value: "" }, "Quem é você?"), band.people.map(p => h("option", { value: p.r, selected: String(p.r) === person }, p.nome))),
+        h("button", { class: "gold", style: "margin-top:10px", disabled: !person, onclick: async () => { if (!await band.askToBe(+person)) toast("O pedido não chegou no Mac. Tente de novo."); } }, "Pedir para liberar")]),
+      band.linked && band.access === "esperando" && h("p", { class: "muted" }, `No Mac, no aviso “Um celular quer usar o retorno de ${band.name}”, clique em Liberar.`),
+      band.linked && band.access === "liberado" && !band.may && h("p", { class: "muted" }, "No Mac, aba Show, marque o seu nome em “Quem pode trocar as músicas”."),
+      band.linked && ["esperando", "liberado"].includes(band.access) && h("button", { class: "plain", onclick: async () => { if (confirm("Escolher outro nome? Vai precisar liberar no Mac de novo.") && !await band.leave()) toast("Não consegui falar com o Mac. Tente de novo."); } }, "Não sou eu")]);
+}
 
 // ------------------------------------------------------------------ telas
 
 function showPage() {
   if (editing) return editPage();
   const s = songs[song];
+  if (!s && following) return [bandStrip()].flat();
   if (!s) return [h("div", { class: "center" }, h("h2", {}, "Nenhuma música ainda"), h("button", { class: "gold", onclick: () => { editing = true; render(); } }, "Montar o show"))];
-  const n = s.parts.length;
+  const n = s.parts.length, all = passes() ? " pra todos" : "";
   return [
+    following && bandStrip(),
     h("div", { class: "row" }, h("span", { class: "muted grow" }, `Música ${song + 1} de ${songs.length}`), h("button", { class: "plain", onclick: () => { editing = true; render(); } }, "Editar")),
     h("h1", {}, s.name || "Sem nome"),
     n ? h("div", { class: "sounds" }, s.parts.map((p, i) => h("button", { class: "sound" + (played && i === part ? " on" : ""), onclick: () => playPart(i) }, p.name || `Som ${i + 1}`, h("small", {}, p.data ? "♪ " + p.sound : title(p.slot)))))
       : h("p", { class: "muted" }, "Essa música ainda não tem sons. Toque em Editar."),
     n > 1 && h("div", { class: "big" }, h("button", { onclick: () => nextPart(-1) }, "‹ Som"), h("button", { class: "gold", onclick: () => nextPart(1) }, "Próximo som ›")),
-    h("div", { class: "two" }, h("button", { disabled: song === 0, onclick: () => goTo(song - 1) }, "‹ Música"), h("button", { disabled: song >= songs.length - 1, onclick: () => goTo(song + 1) }, "Música ›")),
+    h("div", { class: "two" }, h("button", { disabled: song === 0, onclick: () => pass(song - 1) }, all ? "Anterior" + all : "‹ Música"), h("button", { disabled: song >= songs.length - 1, onclick: () => pass(song + 1) }, all ? "Próxima" + all : "Música ›")),
     songs[song + 1] && h("p", { class: "muted" }, "A seguir: " + songs[song + 1].name),
   ];
 }
 
 function editPage() {
-  const s = songs[song], keep = () => save("songs", songs);
+  const s = songs[song], keep = keepSongs;
   const move = (list, i, d) => { [list[i], list[i + d]] = [list[i + d], list[i]]; };
   const options = p => [...names.keys()].length < 100 ? Array.from({ length: 100 }, (_, n) => n) : [...names.keys()];
   return [
-    h("div", { class: "row", style: "margin-bottom:12px" }, h("h2", { class: "grow" }, "Montar o show"), h("button", { class: "gold", onclick: () => { editing = false; keep(); render(); } }, "Pronto")),
-    h("div", { class: "card" }, songs.map((x, i) => h("button", { class: "item" + (i === song ? " on" : ""), onclick: () => { song = i; part = 0; played = false; save("song", i); render(); } }, h("span", {}, i + 1), h("span", { class: "grow cut" }, x.name || "Sem nome"))),
-      h("button", { class: "plain", onclick: () => { songs.push({ name: "", parts: [] }); song = songs.length - 1; part = 0; played = false; keep(); render(); $("song").focus(); } }, "+ Música")),
+    h("div", { class: "row", style: "margin-bottom:12px" }, h("h2", { class: "grow" }, "Montar o show"), h("button", { class: "gold", onclick: () => { editing = false; keep(); if (following && band.linked && bandSong >= 0 && song !== bandSong) goTo(bandSong); else render(); } }, "Pronto")),
+    h("div", { class: "card" }, songs.map((x, i) => h("button", { class: "item" + (i === song ? " on" : ""), onclick: () => { song = i; part = 0; played = false; if (!following) save("song", i); render(); } }, h("span", {}, i + 1), h("span", { class: "grow cut" }, x.name || "Sem nome"))),
+      !following && h("button", { class: "plain", onclick: () => { songs.push({ name: "", parts: [] }); song = songs.length - 1; part = 0; played = false; keep(); render(); $("song").focus(); } }, "+ Música")),
     s && h("div", { class: "card" },
-      h("input", { id: "song", type: "text", value: s.name, placeholder: "Nome da música", "aria-label": "Nome da música", oninput: e => { s.name = e.target.value; keep(); } }),
+      h("input", { id: "song", type: "text", value: s.name, disabled: following, placeholder: "Nome da música", "aria-label": "Nome da música", oninput: e => { s.name = e.target.value; keep(); } }),
       s.parts.map((p, i) => h("div", { style: "margin-top:14px;border-top:1px solid var(--line);padding-top:12px" },
         h("div", { class: "row" }, h("input", { type: "text", class: "grow", value: p.name, placeholder: `Som ${i + 1}`, "aria-label": "Nome do som", oninput: e => { p.name = e.target.value; keep(); } }),
           h("button", { disabled: i === 0, "aria-label": "Subir som", onclick: () => { move(s.parts, i, -1); keep(); render(); } }, "↑"),
@@ -513,7 +783,7 @@ function editPage() {
       h("div", { class: "two", style: "margin-top:14px" },
         h("button", { onclick: () => { s.parts.push({ name: ["Base", "Drive", "Solo"][s.parts.length] || `Som ${s.parts.length + 1}`, slot: Math.max(0, amp.program) }); keep(); render(); } }, "+ Som"),
         h("button", { disabled: !on() || !amp.live, onclick: () => { s.parts.push({ name: `Som ${s.parts.length + 1}`, sound: "Som guardado", data: hex(amp.live) }); keep(); render(); toast("Guardei o som que está tocando.", true); } }, "+ Som de agora"))),
-    s && h("div", { class: "two" }, h("button", { disabled: song === 0, onclick: () => { move(songs, song, -1); song--; keep(); save("song", song); render(); } }, "Subir música"),
+    s && !following && h("div", { class: "two" }, h("button", { disabled: song === 0, onclick: () => { move(songs, song, -1); song--; keep(); save("song", song); render(); } }, "Subir música"),
       h("button", { class: "red", onclick: () => { if (!confirm(`Tirar “${s.name || "Sem nome"}” do show?`)) return; songs.splice(song, 1); song = Math.max(0, song - 1); part = 0; played = false; keep(); save("song", song); render(); } }, "Tirar música")),
   ];
 }
@@ -564,6 +834,7 @@ function soundPage() {
 
 function morePage() {
   return [
+    bandCard(),
     h("div", { class: "card" }, h("h2", {}, "Abrir arquivo de presets"), h("p", { class: "muted" }, "O mesmo arquivo .codecontrol do app do PC. Os sons entram no show, na ordem."),
       h("input", { type: "file", "aria-label": "Abrir arquivo", onchange: async e => {
         try {
@@ -571,10 +842,11 @@ function morePage() {
           for (const p of all) library = [...library.filter(l => l.name !== p.name), { name: p.name, data: p.data }];
           for (const name of new Set(all.map(p => p.song).filter(Boolean))) {
             const parts = all.filter(p => p.song === name).map((p, i) => ({ name: (p.part || `Som ${i + 1}`).replace(/^\d+ /, ""), sound: p.name, data: p.data }));
-            const old = songs.find(s => s.name === name);
-            if (old) old.parts = parts; else songs.push({ name, parts });
+            const same = list => list.filter(s => s.name.trim().toLowerCase() === name.trim().toLowerCase());
+            if (same(own).length) same(own).forEach(s => s.parts = parts); else own.push({ name, parts });
+            for (const s of following ? same(songs) : []) if (!s.parts.length) { s.parts.push(...parts.map(p => ({ ...p }))); keepSongs(); }
           }
-          save("library", library); save("songs", songs); played = false;
+          save("library", library); save("songs", own); played = false;
           toast(all.length === 1 ? "Entrou 1 som." : `Entraram ${all.length} sons.`, true);
         } catch (x) { toast(x.message); }
         e.target.value = "";
@@ -592,7 +864,7 @@ if (!PAGES[page]) page = "show";
 let shown;
 function render() {
   const main = $("main"), top = main.scrollTop, key = page + editing;
-  main.replaceChildren(...PAGES[page][1]().flat().filter(Boolean));
+  main.replaceChildren(...PAGES[page][1]().flat(9).filter(Boolean));
   main.scrollTop = shown === key ? top : 0;
   shown = key;
   $("nav").replaceChildren(...Object.entries(PAGES).map(([k, [t]]) => h("button", { class: k === page ? "on" : "", onclick: () => { page = k; save("page", k); render(); } }, t)));
@@ -602,10 +874,12 @@ function render() {
 }
 $("link").addEventListener("click", () => { if (on()) { if (confirm("Desconectar do amp?")) { played = false; amp.leave(); } } else if (amp.state === "connecting") amp.leave(); else connect(); });
 let soon;
-amp.addEventListener("state", render);
+amp.addEventListener("state", () => { if (on() && following && !played && !editing && songs[song]?.parts.length) playPart(0); else render(); });
 amp.addEventListener("live", () => { clearTimeout(soon); soon = setTimeout(() => { if (!busy() && !amp.knobs.size) render(); }, 60); });
 log(`versão ${VERSION}, ${navigator.userAgent}, bluetooth ${!!navigator.bluetooth}`);
+const radio = native && !demo ? new NativeBluetooth() : null;
 if (demo) window.fake = new FakeCode();
-render();
+if (load("follow", false)) follow(true); else render();
+if (radio && load("amp", null)) connect(); // o app instalado liga sozinho no amp de sempre
 
 </script></body></html>
