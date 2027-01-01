@@ -26,6 +26,7 @@ struct Screen: UIViewRepresentable {
         web.uiDelegate = bridge
         web.navigationDelegate = bridge
         bridge.web = web
+        bridge.listenToPedal()
         var start = Bridge.home
         if let mac = UserDefaults.standard.string(forKey: "mac"), let url = URL(string: "?mac=" + mac, relativeTo: start) { start = url.absoluteURL } // só no teste: simctl launch … -mac 127.0.0.1
         web.load(URLRequest(url: start))
@@ -40,7 +41,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKURLSchemeHandle
     static let home = URL(string: "codecontrol://app/")!
     weak var web: WKWebView?
     private lazy var radio = Radio(tell: { [weak self] in self?.tell($0) })
+    private lazy var pedal = Pedal(tell: { [weak self] in self?.tell($0) })
     private lazy var net = Net(tell: { [weak self] in self?.tell($0) })
+
+    func listenToPedal() { pedal.start() }
 
     func tell(_ event: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: event), let json = String(data: data, encoding: .utf8) else { return }

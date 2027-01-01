@@ -584,7 +584,7 @@ class FakeCode {
 }
 
 
-const VERSION = "0.2";
+const VERSION = "0.3";
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (k in e && k !== "style" && k !== "list") e[k] = v; else e.setAttribute(k, v);
@@ -593,6 +593,8 @@ const h = (tag, attrs = {}, ...kids) => {
 };
 const $ = id => document.getElementById(id);
 const demo = new URLSearchParams(location.search).has("demo");
+// O pedal Bluetooth se apresenta como teclado. Qualquer modo de duas teclas serve, sem configurar: uma avança o som, a outra volta.
+const PEDAL = { " ": 1, ArrowRight: 1, ArrowDown: 1, PageDown: 1, Enter: -1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 };
 const KEY = demo ? "code-demo-" : "code-";
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* navegação privada */ } };
@@ -666,6 +668,24 @@ function playPart(i) {
 }
 function nextPart(step) { const n = songs[song]?.parts.length; if (n) playPart(played ? (part + step + n) % n : part); }
 function goTo(i) { if (i < 0 || i >= songs.length) return; song = i; part = 0; played = false; if (!following) save("song", song); if (on() && !editing && songs[i].parts.length) playPart(0); else render(); }
+
+// ------------------------------------------------------------------ pedal
+
+let pedalAt = 0, pedalLast = "";
+function pedal(key) {
+  const step = PEDAL[key], now = performance.now();
+  if (!step || editing || $("sheet")) return;
+  if (key === pedalLast && now - pedalAt < 120) return; // a mesma pisada chega pela página e pelo app, e o botão pode repicar
+  pedalLast = key; pedalAt = now;
+  if (!pedal.seen) { pedal.seen = true; log("pedal: " + (key === " " ? "Espaço" : key)); }
+  nextPart(step);
+}
+document.addEventListener("keydown", e => {
+  if (!PEDAL[e.key] || busy() || editing || e.metaKey || e.ctrlKey || e.altKey) return;
+  e.preventDefault(); // senão a tecla rola a tela ou aperta o botão que estiver em foco
+  if (!e.repeat) pedal(e.key);
+});
+nativeEvents.addEventListener("key", e => { if (!busy()) pedal(e.m.key); });
 
 // ------------------------------------------------------------------ banda
 
