@@ -1,6 +1,6 @@
 name: App para iPhone
 on: { push: { branches: [app] } }
-permissions: { contents: read }
+permissions: { contents: write }
 jobs:
   ipa:
     runs-on: macos-latest
@@ -20,7 +20,12 @@ jobs:
           id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if d['name'].startswith('iPhone')))")
           xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"
           xcrun simctl install "$id" sim/Build/Products/Debug-iphonesimulator/CodeControl.app
-          xcrun simctl launch "$id" com.codecontrol.celular; sleep 12
+          xcrun simctl launch "$id" com.codecontrol.celular -mac 127.0.0.1; sleep 40
+          python3 banda-falsa.py & sleep 20
           xcrun simctl io "$id" screenshot tela.png
-      - uses: actions/upload-artifact@v4
-        with: { name: CodeControl-iPhone, path: "ios/CodeControl.ipa\nios/tela.png" }
+      - name: Guarda o arquivo de instalação
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cd ios
+          gh release delete teste --cleanup-tag --yes || true
+          gh release create teste CodeControl.ipa tela.png --target "$GITHUB_SHA" --prerelease --title "CODE Control para iPhone (teste)" --notes "Feito do código do ramo app. Precisa ser assinado para instalar."

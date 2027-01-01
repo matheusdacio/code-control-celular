@@ -26,7 +26,9 @@ struct Screen: UIViewRepresentable {
         web.uiDelegate = bridge
         web.navigationDelegate = bridge
         bridge.web = web
-        web.load(URLRequest(url: Bridge.home))
+        var start = Bridge.home
+        if let mac = UserDefaults.standard.string(forKey: "mac"), let url = URL(string: "?mac=" + mac, relativeTo: start) { start = url.absoluteURL } // só no teste: simctl launch … -mac 127.0.0.1
+        web.load(URLRequest(url: start))
         return web
     }
 

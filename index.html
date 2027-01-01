@@ -879,7 +879,9 @@ amp.addEventListener("live", () => { clearTimeout(soon); soon = setTimeout(() =>
 log(`versão ${VERSION}, ${navigator.userAgent}, bluetooth ${!!navigator.bluetooth}`);
 const radio = native && !demo ? new NativeBluetooth() : null;
 if (demo) window.fake = new FakeCode();
-if (load("follow", false)) follow(true); else render();
+const givenMac = native && new URLSearchParams(location.search).get("mac"); // para conferir o app no simulador
+if (givenMac) macText = givenMac;
+if (givenMac || load("follow", false)) follow(true); else render();
 if (radio && load("amp", null)) connect(); // o app instalado liga sozinho no amp de sempre
 
 </script></body></html>
